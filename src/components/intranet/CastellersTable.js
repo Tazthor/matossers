@@ -142,12 +142,36 @@ export default function CastellersTable({ data }) {
     setPageSize(e.target.value);
     setCurrentPage(1);
   };
-  
 
   const downloadJSON = () => {
     const fileName = `llistat_castellers_${new Date().toISOString().slice(0, 10)}.json`;
     const jsonStr = JSON.stringify(filteredAndSortedData, null, 2);
     const blob = new Blob([jsonStr], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = fileName;
+    link.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const downloadCSV = () => {
+    if (!filteredAndSortedData || filteredAndSortedData.length === 0) return;
+    const keys = Object.keys(filteredAndSortedData[0]);
+    const csvRows = [];
+    csvRows.push(keys.join(","));
+    for (const row of filteredAndSortedData) {
+      const values = keys.map((key) => {
+        const val = row[key] !== undefined && row[key] !== null ? row[key] : "";
+        const escaped = String(val).replace(/"/g, '""');
+        return `"${escaped}"`;
+      });
+      csvRows.push(values.join(","));
+    }
+
+    const csvStr = csvRows.join("\n");
+    const fileName = `llistat_castellers_${new Date().toISOString().slice(0, 10)}.csv`;
+    const blob = new Blob([csvStr], { type: "text/csv;charset=utf-8;" });
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = url;
@@ -167,13 +191,11 @@ export default function CastellersTable({ data }) {
     >
       <Flex mb={4} justify="space-between" align="center" gap={4} wrap="wrap">
         <HStack gap={3}>
-          <Button
-            size="sm"
-            variant="outline"
-            colorPalette="teal"
-            onClick={downloadJSON}
-          >
+          <Button size="sm" onClick={downloadJSON}>
             <LuDownload /> Exportar JSON
+          </Button>
+          <Button size="sm" onClick={downloadCSV}>
+            <LuDownload /> Exportar CSV
           </Button>
         </HStack>
 
@@ -300,6 +322,31 @@ export default function CastellersTable({ data }) {
                   )}
                 </HStack>
               </Table.ColumnHeader>
+                            <Table.ColumnHeader
+                cursor="pointer"
+                onClick={() => {
+                  setSortConfig({
+                    key: "email",
+                    direction: sortConfig.direction === "asc" ? "desc" : "asc",
+                  });
+                  setCurrentPage(1);
+                }}
+                userSelect="none"
+              >
+                <HStack gap={1}>
+                  <Text>Soci</Text>{" "}
+                  {sortConfig.key === "soci" ? (
+                    sortConfig.direction === "asc" ? (
+                      <LuArrowUp />
+                    ) : (
+                      <LuArrowDown />
+                    )
+                  ) : (
+                    <LuArrowUpDown style={{ opacity: 0.3 }} />
+                  )}
+                </HStack>
+              </Table.ColumnHeader>
+
               <Table.ColumnHeader>Estat</Table.ColumnHeader>
               <Table.ColumnHeader textAlign="end">Accions</Table.ColumnHeader>
             </Table.Row>
@@ -380,6 +427,7 @@ function CastellerRow({ casteller }) {
       <Table.Cell>{casteller.phone}</Table.Cell>
       <Table.Cell>{casteller.poblacio}</Table.Cell>
       <Table.Cell>{casteller.alta}</Table.Cell>
+      <Table.Cell>{casteller.soci}</Table.Cell>
       <Table.Cell>
         <Badge variant="solid" colorPalette={casteller.actiu ? "green" : "red"}>
           {casteller.actiu ? "Actiu" : "No actiu"}
