@@ -1,81 +1,40 @@
-# Deploy fix plan (Option B: one service account per environment)
+# Deploy fix (December 2026)
 
-Status: **waiting for access to `matossers-web`** (prod project owner = colleague).
-Prepared branch: `fix/deploy-per-env-secrets` (local, not pushed).
+## Setup
 
-## Background
-
-| Env (GitHub) | Branch | Firebase project | Hosting site | State |
+| GitHub environment | Branch | Firebase project | Hosting site | Deploy service account |
 |---|---|---|---|---|
-| `dev` | `dev` | `matossers` (named "matossers-dev") | `webmatossers` | ✅ deploys |
-| `main` | `main` | `matossers-web` | `matossers-web` | ❌ failing since 2026-11-05 |
+| `dev` | `dev` | `matossers` (display name "matossers-dev") | `webmatossers` | `github-action-442849416@matossers.iam.gserviceaccount.com` |
+| `main` | `main` | `matossers-web` | `matossers-web` | `github-action-matossers-web@matossers-web.iam.gserviceaccount.com` |
 
-- 2026-11-05: old SA key stopped working (403 on both envs).
-- 2026-11-06: repo secret `FIREBASE_SERVICE_ACCOUNT_MATOSSERS` replaced with key for
-  `github-action-442849416@matossers.iam.gserviceaccount.com` (dev project) → dev OK, prod 403.
-- 2026-11-06: `main` env var `FIREBASE_PROJECT_ID` wrongly changed to `matossers` → prod 404
-  (`site matossers-web was not found on project matossers`). Also bakes wrong projectId into prod build.
+Each environment has its own secret `FIREBASE_SERVICE_ACCOUNT` (JSON key of that environment's service account)
+and its own variables (`FIREBASE_PROJECT_ID`, `FIREBASE_DEPLOYMENT_TARGET`, Firebase web config, …).
 
-## Step 0 — at colleague's place (needs `matossers-web` owner)
+## What broke (2026-11-05 → 2026-12-18)
 
-Preferred: colleague adds `pol.amat.valls@gmail.com` as **Owner** (or Editor + Service Account Key Admin)
-on `matossers-web`: Firebase console → Project settings → Users and permissions, or
-GCP console → IAM → Grant access. Then everything below can be done from this laptop.
+- Around 2026-11-05 the Firebase CLI started checking that the Hosting API is enabled before deploying.
+  That needs the **Service Usage Consumer** role (`roles/serviceusage.serviceUsageConsumer`), which neither
+  deploy service account had → both deploys failed with 403.
+- 2026-11-06: the dev service account got the role (plus Editor) and a new key, stored in the shared repo
+  secret `FIREBASE_SERVICE_ACCOUNT_MATOSSERS`. Dev recovered; prod kept using that dev key → 403 on `matossers-web`.
+- 2026-11-06: `main` variable `FIREBASE_PROJECT_ID` was changed to `matossers` → prod 404
+  (`site matossers-web was not found on project matossers`).
 
-Fallback (colleague does it in console): create SA in `matossers-web` with roles below,
-create JSON key, add it as GitHub secret `FIREBASE_SERVICE_ACCOUNT` in environment `main`.
+## Fix applied
 
-Verify access afterwards: `gcloud projects describe matossers-web`
+1. Prod service account: added Service Usage Consumer.
+2. New key per service account, stored as `FIREBASE_SERVICE_ACCOUNT` in each GitHub environment.
+3. `main` variable `FIREBASE_PROJECT_ID` set back to `matossers-web`.
+4. Workflow reads the per-environment secret (this branch); also checkout v4, Node 22 + npm cache, `npm ci`,
+   concurrency, manual "Run workflow" button, `.firebaserc` aliases `dev` / `prod`.
 
-## Step 1 — prod service account (project `matossers-web`)
+## Cleanup after both deploys are green
 
-```sh
-P=matossers-web
-SA=github-deploy@$P.iam.gserviceaccount.com
-gcloud iam service-accounts create github-deploy --project=$P --display-name="GitHub Actions deploy"
-for R in roles/firebasehosting.admin roles/serviceusage.serviceUsageConsumer \
-         roles/serviceusage.apiKeysViewer roles/run.viewer roles/firebaseauth.admin; do
-  gcloud projects add-iam-policy-binding $P --member="serviceAccount:$SA" --role=$R --condition=None
-done
-KEY=$(mktemp); gcloud iam service-accounts keys create "$KEY" --iam-account=$SA
-gh secret set FIREBASE_SERVICE_ACCOUNT -e main < "$KEY"; rm -f "$KEY"
-```
-
-## Step 2 — dev service account (project `matossers`, already accessible)
-
-Repo secret values can't be read back, so make a fresh key for the existing dev SA:
-
-```sh
-SA=github-action-442849416@matossers.iam.gserviceaccount.com
-KEY=$(mktemp); gcloud iam service-accounts keys create "$KEY" --iam-account=$SA
-gh secret set FIREBASE_SERVICE_ACCOUNT -e dev < "$KEY"; rm -f "$KEY"
-```
-
-## Step 3 — fix GitHub env var
-
-```sh
-gh variable set FIREBASE_PROJECT_ID -e main --body matossers-web
-```
-
-## Step 4 — ship workflow changes (branch `fix/deploy-per-env-secrets`)
-
-- Workflow reads `secrets.FIREBASE_SERVICE_ACCOUNT` (per environment) instead of shared repo secret.
-- checkout v4, setup-node 22 + npm cache, `npm ci`, concurrency, `workflow_dispatch`,
-  `.env.local` via heredoc, job guarded to `dev`/`main` only.
-- `.firebaserc`: aliases `dev` → `matossers`, `prod` → `matossers-web`.
-
-Push branch → merge into `dev` → check run green → merge into `main` → check run green
-and https://matossers-web.web.app updated.
-
-## Step 5 — cleanup (after both envs green)
-
-- Delete repo secret: `gh secret delete FIREBASE_SERVICE_ACCOUNT_MATOSSERS`
-- Delete old unused keys on dev SA:
-  `gcloud iam service-accounts keys list --iam-account=github-action-442849416@matossers.iam.gserviceaccount.com --managed-by=user`
-  then `gcloud iam service-accounts keys delete <KEY_ID> --iam-account=...` (keep the newest one).
+- Delete repo secret `FIREBASE_SERVICE_ACCOUNT_MATOSSERS`.
+- Delete the 2023 key of the prod service account (only today's key is in use).
+- Remove the Editor role from the dev service account (more than a deploy needs).
 
 ## Later / nice to have
 
-- Workload Identity Federation (no JSON keys) via `google-github-actions/auth`.
-- Instagram token is `NEXT_PUBLIC_*` → shipped in client bundle; move behind a function.
-- Decided: keep two Firebase projects (app uses Auth/Firestore/Storage; single project would share data/users).
+- Workload Identity Federation instead of JSON keys.
+- `NEXT_PUBLIC_INSTAGRAM_KEY` ends up in the public bundle; move that call behind a server function.
