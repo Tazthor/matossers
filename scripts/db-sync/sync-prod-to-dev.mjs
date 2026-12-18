@@ -14,17 +14,19 @@
 //   --only=a,b            restrict to these collections
 //
 // Env:
+//   (read from .env.local if present)
 //   SYNC_ANON_SECRET      required, >=16 chars. Keep it stable between runs so
 //                         fake IDs stay the same. Never commit it.
-//   SOURCE_CREDENTIALS    path to a PROD service-account JSON (read-only role,
-//                         e.g. "Cloud Datastore Viewer"). Optional: falls back to
-//                         Application Default Credentials.
-//   TARGET_CREDENTIALS    path to a DEV service-account JSON. Optional: ADC.
+//   By default uses your own Google login (gcloud auth application-default login).
+//   The script checks this and prints setup steps if something is missing.
+//   SOURCE_CREDENTIALS    optional: PROD service-account JSON instead (e.g. CI)
+//   TARGET_CREDENTIALS    optional: DEV service-account JSON instead
 
 import { readFileSync } from "node:fs";
 import { initializeApp, cert, applicationDefault } from "firebase-admin/app";
 import { getFirestore } from "firebase-admin/firestore";
 import { createAnonymizer, PII_COLLECTIONS, PUBLIC_COLLECTIONS } from "./anonymize.mjs";
+import { loadEnv, checkSecret, checkGoogleLogin, explainFirestoreError, PrereqError } from "./prereqs.mjs";
 
 const SOURCE_PROJECT = "matossers-web"; // prod
 const TARGET_PROJECT = "matossers"; // dev
@@ -57,13 +59,26 @@ async function main() {
   if (SOURCE_PROJECT === TARGET_PROJECT) fail("Source and target are the same project");
   if (TARGET_PROJECT === "matossers-web") fail("Refusing to write to PROD");
 
+  loadEnv();
+  checkSecret();
+  checkGoogleLogin();
+
   const anon = createAnonymizer(process.env.SYNC_ANON_SECRET);
   const source = makeDb("source", SOURCE_PROJECT, process.env.SOURCE_CREDENTIALS);
   const target = makeDb("target", TARGET_PROJECT, process.env.TARGET_CREDENTIALS);
 
   console.log(`${APPLY ? "APPLY" : "DRY RUN"}: ${SOURCE_PROJECT} (prod) -> ${TARGET_PROJECT} (dev)\n`);
 
-  const prodCollections = (await source.listCollections()).map((c) => c.id).sort();
+  // Probe access to each project separately so errors name the right one.
+  const probe = async (db, projectId) => {
+    try {
+      return await db.listCollections();
+    } catch (err) {
+      throw explainFirestoreError(err, projectId) || err;
+    }
+  };
+  const prodCollections = (await probe(source, SOURCE_PROJECT)).map((c) => c.id).sort();
+  await probe(target, TARGET_PROJECT);
   const plan = [];
   for (const name of prodCollections) {
     if (ONLY && !ONLY.includes(name)) continue;
@@ -137,4 +152,4 @@ async function main() {
   console.log(APPLY ? "\n✔ Dev updated." : "\nDry run done. Re-run with --apply to write.");
 }
 
-main().catch((err) => fail(err.stack || err.message));
+main().catch((err) => fail(err instanceof PrereqError ? err.message : err.stack || err.message));

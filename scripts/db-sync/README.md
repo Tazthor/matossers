@@ -6,7 +6,7 @@ Copia Firestore de **prod (`matossers-web`)** a **dev (`matossers`)** anonimitza
 
 | Col·lecció | Tractament |
 |---|---|
-| `actuacions`, `dada`, `juntes`, `musics`, `socis`, `socisquefarem`, `socisqueoferim` | Còpia tal qual (contingut públic) |
+| `actuacions`, `dada`, `juntes`, `musics`, `recurs`, `socis`, `socisquefarem`, `socisqueoferim` | Còpia tal qual (contingut públic) |
 | `castellers`, `socis_list` | Anonimitzat: DNI (també ID del doc), nom, cognom, malnom, email, telèfon, adreça, tutor, professió, centre, missatge. Data naixement: es manté l'any. Es mantenen `genere`, `poblacio`, `cp`, `actiu`, `alta`, `tipus`, `gdpr` (estadístiques) |
 | `usuaris` | No es toca per defecte (dev manté els seus usuaris de login). `--include-users` per anonimitzar-la i copiar-la |
 | Col·lecció nova desconeguda | **S'omet** amb avís. Classifica-la a `anonymize.mjs` |
@@ -18,16 +18,19 @@ Copia Firestore de **prod (`matossers-web`)** a **dev (`matossers`)** anonimitza
 
 ## Ús
 
-```bash
-export SYNC_ANON_SECRET='...'                          # >=16 caràcters, sempre el mateix, no el commitegis
-export SOURCE_CREDENTIALS=~/keys/matossers-web-ro.json # SA de prod amb rol "Cloud Datastore Viewer"
-export TARGET_CREDENTIALS=~/keys/matossers-dev.json    # SA de dev amb rol "Cloud Datastore User"
+Fa servir **el teu compte de Google**, el mateix amb què entres a Firebase. No cal crear comptes de servei.
 
-npm run db:sync-dev              # dry run: mostra què faria
+```bash
+npm run db:sync-dev              # simulació: mostra què faria, no escriu res
 npm run db:sync-dev -- --apply   # escriu a dev
 npm run test:db-sync             # tests de l'anonimitzador
 ```
 
-Sense `*_CREDENTIALS` usa Application Default Credentials (`gcloud auth application-default login`) amb un compte que tingui accés als dos projectes.
+Abans de començar, l'script comprova els requisits i, si en falta algun, explica com resoldre'l:
 
-Guarda les claus fora del repo.
+1. **Google Cloud CLI** instal·lat (`brew install --cask google-cloud-sdk` a macOS).
+2. **Sessió iniciada**: `gcloud auth application-default login`.
+3. **`SYNC_ANON_SECRET`** a `.env.local`. Demana-la a l'equip: si tothom fa servir la mateixa, els IDs falsos de dev no canvien entre execucions.
+4. **Permisos**: lectura a `matossers-web` (prod) i escriptura a `matossers` (dev).
+
+Per a CI o automatitzacions es pot fer servir un compte de servei amb `SOURCE_CREDENTIALS` / `TARGET_CREDENTIALS` (camí al JSON). Guarda aquestes claus fora del repo.

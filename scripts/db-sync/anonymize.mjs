@@ -49,7 +49,7 @@ export const PII_COLLECTIONS = {
 // Public website content: copied as-is. A collection found in prod that is in
 // neither list is SKIPPED with a warning (fail closed).
 export const PUBLIC_COLLECTIONS = new Set([
-  "actuacions", "dada", "juntes", "musics", "socis", "socisquefarem", "socisqueoferim",
+  "actuacions", "dada", "juntes", "musics", "recurs", "socis", "socisquefarem", "socisqueoferim",
 ]);
 
 export function createAnonymizer(secret) {
