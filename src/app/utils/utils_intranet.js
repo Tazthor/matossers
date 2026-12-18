@@ -29,6 +29,17 @@ export async function deleteCasteller(dni) {
   }
 }
 
+export async function deleteSoci(id) {
+  try {
+    const sociRef = doc(db, "socis_list", id);
+    await deleteDoc(sociRef);
+    return { success: true };
+  } catch (error) {
+    console.error("Error esborrant el soci:", error);
+    return { success: false, error: error.message };
+  }
+}
+
 export async function updateCasteller(dni, updatedData) {
   try {
     const castellerRef = doc(db, "castellers", dni);

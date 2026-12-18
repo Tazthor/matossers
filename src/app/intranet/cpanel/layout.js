@@ -14,6 +14,8 @@ import {
 } from "@chakra-ui/react";
 import { FiHome, FiUsers, FiLogOut, FiSettings } from "react-icons/fi";
 import { ImStatsBars2 } from "react-icons/im";
+import { TbPigMoney } from "react-icons/tb";
+
 
 export default function IntranetLayout({ children }) {
   const [loading, setLoading] = useState(true);
@@ -82,6 +84,13 @@ export default function IntranetLayout({ children }) {
           >
             Castellers
           </NavItem>
+          <NavItem
+            icon={TbPigMoney}
+            onClick={() => router.push("/intranet/cpanel/socis")}
+          >
+            Socis
+          </NavItem>
+
           <NavItem
             icon={ImStatsBars2}
             onClick={() => router.push("/intranet/cpanel/temporada")}
