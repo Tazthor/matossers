@@ -6,7 +6,9 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "db:sync-dev": "node scripts/db-sync/sync-prod-to-dev.mjs",
+    "test:db-sync": "node --test scripts/db-sync/*.test.mjs"
   },
   "dependencies": {
     "@chakra-ui/react": "^3.29.0",
@@ -27,6 +29,7 @@
   "devDependencies": {
     "baseline-browser-mapping": "^2.11.35",
     "eslint": "^10.14.0",
-    "eslint-config-next": "16.0.3"
+    "eslint-config-next": "16.0.3",
+    "firebase-admin": "^14.7.0"
   }
 }
