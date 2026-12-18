@@ -23,10 +23,14 @@
 //   TARGET_CREDENTIALS    optional: DEV service-account JSON instead
 
 import { readFileSync } from "node:fs";
-import { initializeApp, cert, applicationDefault } from "firebase-admin/app";
-import { getFirestore } from "firebase-admin/firestore";
 import { createAnonymizer, PII_COLLECTIONS, PUBLIC_COLLECTIONS } from "./anonymize.mjs";
-import { loadEnv, checkSecret, checkGoogleLogin, explainFirestoreError, PrereqError } from "./prereqs.mjs";
+import {
+  loadEnv, checkDependencies, checkSecret, checkGoogleLogin, explainFirestoreError, PrereqError,
+} from "./prereqs.mjs";
+
+// firebase-admin is loaded in main() via checkDependencies(), so a missing
+// `npm install` gives a clear message instead of ERR_MODULE_NOT_FOUND.
+let initializeApp, cert, applicationDefault, getFirestore;
 
 const SOURCE_PROJECT = "matossers-web"; // prod
 const TARGET_PROJECT = "matossers"; // dev
@@ -59,6 +63,7 @@ async function main() {
   if (SOURCE_PROJECT === TARGET_PROJECT) fail("Source and target are the same project");
   if (TARGET_PROJECT === "matossers-web") fail("Refusing to write to PROD");
 
+  ({ initializeApp, cert, applicationDefault, getFirestore } = await checkDependencies());
   loadEnv();
   checkSecret();
   checkGoogleLogin();

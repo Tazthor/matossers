@@ -28,6 +28,7 @@ npm run test:db-sync             # tests de l'anonimitzador
 
 Abans de començar, l'script comprova els requisits i, si en falta algun, explica com resoldre'l:
 
+0. **`npm install`** després de fer `git pull` (cal `firebase-admin`). Node ≥ 20.12.
 1. **Google Cloud CLI** instal·lat (`brew install --cask google-cloud-sdk` a macOS).
 2. **Sessió iniciada**: `gcloud auth application-default login`.
 3. **`SYNC_ANON_SECRET`** a `.env.local`. Demana-la a l'equip: si tothom fa servir la mateixa, els IDs falsos de dev no canvien entre execucions.

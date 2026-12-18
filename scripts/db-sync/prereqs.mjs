@@ -39,11 +39,32 @@ function installGcloudSteps() {
   return ["Instal·la Google Cloud CLI: https://cloud.google.com/sdk/docs/install", "Obre un terminal nou perquè `gcloud` sigui al PATH"];
 }
 
+// firebase-admin is a devDependency added with this script: after a `git pull`
+// people often haven't run `npm install` yet.
+export async function checkDependencies() {
+  try {
+    const app = await import("firebase-admin/app");
+    const firestore = await import("firebase-admin/firestore");
+    return { ...app, getFirestore: firestore.getFirestore };
+  } catch (err) {
+    if (err?.code !== "ERR_MODULE_NOT_FOUND") throw err;
+    throw guide("Falten dependències del projecte (firebase-admin no està instal·lat).", [
+      "A l'arrel del repo executa:  npm install",
+      "Torna a executar:  npm run db:sync-dev",
+    ]);
+  }
+}
+
 // Load SYNC_ANON_SECRET (and anything else) from .env.local if present.
 export function loadEnv() {
-  if (existsSync(ENV_FILE) && typeof process.loadEnvFile === "function") {
-    process.loadEnvFile(ENV_FILE);
+  if (!existsSync(ENV_FILE)) return;
+  if (typeof process.loadEnvFile !== "function") {
+    throw guide(`La teva versió de Node (${process.version}) no pot llegir ${ENV_FILE}.`, [
+      "Actualitza Node a la v20.12 o superior (recomanat v22):  brew install node@22",
+      "Torna a executar:  npm run db:sync-dev",
+    ]);
   }
+  process.loadEnvFile(ENV_FILE);
 }
 
 export function checkSecret() {
