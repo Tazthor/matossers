@@ -2,6 +2,7 @@ import { Accordion, Box, Button, Flex, Text } from "@chakra-ui/react";
 import { LuPlus } from "react-icons/lu";
 import { useEffect, useState } from "react";
 import { getDataCollection, setCollection } from "@/app/utils/utils";
+import FormAddSocis from "@/components/forms/FormAddSocis";
 
 export default function AddSocis() {
   return (
@@ -18,7 +19,7 @@ export default function AddSocis() {
           <Accordion.Item value="casteller" mb="15px">
             <Accordion.ItemTrigger>
               <Text color="argila" fontFamily="heading" fontSize="medium">
-                Afegeix un soci que ja és casteller
+                Afegeix un soci protector que ja és casteller
               </Text>
               <Accordion.ItemIndicator />
             </Accordion.ItemTrigger>
@@ -31,7 +32,7 @@ export default function AddSocis() {
           <Accordion.Item value="no_casteller">
             <Accordion.ItemTrigger>
               <Text color="argila" fontFamily="heading" fontSize="medium">
-                Afegeix un soci no casteller
+                Afegeix un soci protector no casteller
               </Text>
               <Accordion.ItemIndicator />
             </Accordion.ItemTrigger>
@@ -235,7 +236,7 @@ function AddSociCastellerRow() {
             padding: "8px",
           }}
         >
-          <option value="">Selecciona la modalitat de soci</option>
+          <option value="">Selecciona la modalitat de soci protector</option>
           <option value="adult">Adult</option>
           <option value="jubilat">Jubilat</option>
           <option value="juvenil">Juvenil</option>
@@ -315,15 +316,5 @@ function AddSociCastellerRow() {
 }
 
 function AddSociNoCastellerRow() {
-  return (
-    <Flex
-      align="center"
-      gap={4}
-      wrap="wrap"
-    >
-      <Text color="argila" fontFamily="heading" fontSize="medium">
-        Afegeix un soci no casteller
-      </Text>
-    </Flex>
-  );
+  return <FormAddSocis />;
 }
