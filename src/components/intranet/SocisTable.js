@@ -67,6 +67,34 @@ function getAltaTimestamp(alta) {
   return date.getTime();
 }
 
+function compareSocis(a, b, sortConfig) {
+  if (sortConfig.key === "alta") {
+    const timeA = getAltaTimestamp(a.alta);
+    const timeB = getAltaTimestamp(b.alta);
+
+    if (timeA === null) return timeB === null ? 0 : 1;
+    if (timeB === null) return -1;
+
+    return sortConfig.direction === "asc" ? timeA - timeB : timeB - timeA;
+  }
+
+  let valA = a[sortConfig.key]?.toString().toLowerCase() || "";
+  let valB = b[sortConfig.key]?.toString().toLowerCase() || "";
+
+  if (sortConfig.key === "nom") {
+    valA = `${a.nom} ${a.cognom}`.toLowerCase();
+    valB = `${b.nom} ${b.cognom}`.toLowerCase();
+  }
+
+  if (valA < valB) return sortConfig.direction === "asc" ? -1 : 1;
+  if (valA > valB) return sortConfig.direction === "asc" ? 1 : -1;
+  return 0;
+}
+
+function getSociKey(soci) {
+  return (soci.dni || soci.id || "").trim().toUpperCase();
+}
+
 export default function SocisTable({ data }) {
   const [filter, setFilter] = useState("");
   const [onlyActive, setOnlyActive] = useState(false);
@@ -87,45 +115,75 @@ export default function SocisTable({ data }) {
       );
     }
     if (sortConfig.key) {
-      result.sort((a, b) => {
-        if (sortConfig.key === "alta") {
-          const timeA = getAltaTimestamp(a.alta);
-          const timeB = getAltaTimestamp(b.alta);
-
-          if (timeA === null) return timeB === null ? 0 : 1;
-          if (timeB === null) return -1;
-
-          return sortConfig.direction === "asc" ? timeA - timeB : timeB - timeA;
-        }
-
-        let valA = a[sortConfig.key]?.toString().toLowerCase() || "";
-        let valB = b[sortConfig.key]?.toString().toLowerCase() || "";
-
-        if (sortConfig.key === "nom") {
-          valA = `${a.nom} ${a.cognom}`.toLowerCase();
-          valB = `${b.nom} ${b.cognom}`.toLowerCase();
-        }
-
-        if (valA < valB) return sortConfig.direction === "asc" ? -1 : 1;
-        if (valA > valB) return sortConfig.direction === "asc" ? 1 : -1;
-        return 0;
-      });
+      result.sort((a, b) => compareSocis(a, b, sortConfig));
     }
     return result;
   }, [data, filter, onlyActive, sortConfig]);
 
-  // 2. Calculem la paginació
-  const limit =
-    pageSize === "Tots" ? filteredAndSortedData.length : parseInt(pageSize);
-  const totalPages = Math.ceil(filteredAndSortedData.length / limit) || 1;
+  const groupedData = useMemo(() => {
+    const sociByKey = new Map(
+      filteredAndSortedData.map((soci) => [getSociKey(soci), soci]),
+    );
+    const familiarsByPrincipal = new Map();
+    const principals = [];
 
-  // Si el filtre fa que tinguem menys pàgines de les que marca currentPage,
+    for (const soci of filteredAndSortedData) {
+      const referencia = soci.sociReferenciaId?.trim().toUpperCase();
+      const principal = referencia ? sociByKey.get(referencia) : null;
+
+      if (principal && principal !== soci) {
+        const principalKey = getSociKey(principal);
+        const familiars = familiarsByPrincipal.get(principalKey) || [];
+        familiars.push(soci);
+        familiarsByPrincipal.set(principalKey, familiars);
+      } else {
+        principals.push(soci);
+      }
+    }
+
+    if (sortConfig.key) {
+      principals.sort((a, b) => compareSocis(a, b, sortConfig));
+    }
+
+    return principals.map((principal) => ({
+      principal,
+      familiars: (familiarsByPrincipal.get(getSociKey(principal)) || []).sort(
+        (a, b) => compareSocis(a, b, { key: "nom", direction: "asc" }),
+      ),
+    }));
+  }, [filteredAndSortedData, sortConfig]);
+
+  const paginatedGroups = useMemo(() => {
+    if (pageSize === "Tots") return [groupedData];
+
+    const limit = parseInt(pageSize, 10);
+    const pages = [];
+    let page = [];
+    let pageRows = 0;
+
+    for (const group of groupedData) {
+      const groupSize = 1 + group.familiars.length;
+      if (page.length > 0 && pageRows + groupSize > limit) {
+        pages.push(page);
+        page = [];
+        pageRows = 0;
+      }
+      page.push(group);
+      pageRows += groupSize;
+    }
+
+    if (page.length > 0) pages.push(page);
+    return pages.length > 0 ? pages : [[]];
+  }, [groupedData, pageSize]);
+
+  const totalPages = paginatedGroups.length;
+
   const validatedPage = Math.min(currentPage, totalPages);
-
-  const paginatedData = useMemo(() => {
-    const start = (validatedPage - 1) * limit;
-    return filteredAndSortedData.slice(start, start + limit);
-  }, [filteredAndSortedData, limit, validatedPage]);
+  const currentGroups = paginatedGroups[validatedPage - 1] || [];
+  const currentSociCount = currentGroups.reduce(
+    (count, group) => count + 1 + group.familiars.length,
+    0,
+  );
 
   // FUNCIONS DE CONTROL (Ara gestionen el reset de pàgina directament)
   const handleFilterChange = (e) => {
@@ -352,12 +410,19 @@ export default function SocisTable({ data }) {
           <Table.Body
             key={`${sortConfig.key}-${sortConfig.direction}-${onlyActive}-${validatedPage}-${pageSize}`}
           >
-            {paginatedData.map((soci) => (
+            {currentGroups.flatMap(({ principal, familiars }) => [
               <SociRow
-                key={soci.id || soci.dni || soci.email}
-                soci={soci}
-              />
-            ))}
+                key={principal.id || principal.dni || principal.email}
+                soci={principal}
+              />,
+              ...familiars.map((familiar) => (
+                <SociRow
+                  key={familiar.id || familiar.dni || familiar.email}
+                  soci={familiar}
+                  nested
+                />
+              )),
+            ])}
           </Table.Body>
         </Table.Root>
       </Box>
@@ -365,7 +430,7 @@ export default function SocisTable({ data }) {
       {pageSize !== "Tots" && (
         <Flex mt={4} justify="space-between" align="center">
           <Text fontSize="xs" color="gray.600">
-            Mostrant {paginatedData.length} de {filteredAndSortedData.length}{" "}
+            Mostrant {currentSociCount} de {filteredAndSortedData.length}{" "}
             socis
           </Text>
           <HStack gap={2}>
@@ -397,7 +462,7 @@ export default function SocisTable({ data }) {
   );
 }
 
-function SociRow({ soci }) {
+function SociRow({ soci, nested = false }) {
   const [loading, setLoading] = useState(false);
   const [open, setOpen] = useState(false);
 
@@ -414,8 +479,13 @@ function SociRow({ soci }) {
   };
 
   return (
-    <Table.Row>
-      <Table.Cell fontWeight="bold">
+    <Table.Row bg={nested ? "gray.50" : undefined}>
+      <Table.Cell
+        fontWeight={nested ? "normal" : "bold"}
+        pl={nested ? 10 : 4}
+        borderLeftWidth={nested ? "2px" : undefined}
+        borderLeftColor={nested ? "argila" : undefined}
+      >
         {soci.nom} {soci.cognom}
       </Table.Cell>
       <Table.Cell fontSize="xs" color="fg.muted">
