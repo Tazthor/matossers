@@ -5,6 +5,7 @@ import {
   Box,
   Button,
   Field,
+  Flex,
   Grid,
   Input,
   Text,
@@ -22,9 +23,27 @@ const initialFormData = {
   cp: "",
   dataNaixement: "",
   genere: "",
-  tutor: "",
   tipus: "",
 };
+
+const initialFamiliarData = {
+  nom: "",
+  cognom: "",
+  dni: "",
+  email: "",
+  phone: "",
+  dataNaixement: "",
+  genere: "",
+};
+
+const requiredFamiliarFields = [
+  ["nom", "Nom"],
+  ["cognom", "Cognoms"],
+  ["dni", "DNI / NIE"],
+  ["email", "Correu electrònic"],
+  ["phone", "Telèfon"],
+  ["dataNaixement", "Data de naixement"],
+];
 
 function formatDate(dateString) {
   const [year, month, day] = dateString.split("-").map(Number);
@@ -35,31 +54,11 @@ function formatDate(dateString) {
   });
 }
 
-function isUnderage(dateString) {
-  if (!dateString) return false;
-
-  const [year, month, day] = dateString.split("-").map(Number);
-  const birthDate = new Date(year, month - 1, day);
-  const today = new Date();
-  let age = today.getFullYear() - birthDate.getFullYear();
-  const monthDifference = today.getMonth() - birthDate.getMonth();
-
-  if (
-    monthDifference < 0 ||
-    (monthDifference === 0 && today.getDate() < birthDate.getDate())
-  ) {
-    age--;
-  }
-
-  return age < 18;
-}
-
 export default function FormAddSocis() {
   const [formData, setFormData] = useState(initialFormData);
+  const [familiars, setFamiliars] = useState([]);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
-
-  const underage = isUnderage(formData.dataNaixement);
 
   const handleChange = (event) => {
     const { name, value } = event.target;
@@ -67,12 +66,52 @@ export default function FormAddSocis() {
     setError("");
   };
 
+  const addFamiliar = () => {
+    setFamiliars((previous) => [...previous, { ...initialFamiliarData }]);
+  };
+
+  const updateFamiliar = (index, field, value) => {
+    setFamiliars((previous) =>
+      previous.map((familiar, familiarIndex) =>
+        familiarIndex === index
+          ? { ...familiar, [field]: value }
+          : familiar,
+      ),
+    );
+    setError("");
+  };
+
+  const removeFamiliar = (index) => {
+    setFamiliars((previous) =>
+      previous.filter((_, familiarIndex) => familiarIndex !== index),
+    );
+  };
+
   const handleSubmit = async (event) => {
     event.preventDefault();
 
-    if (underage && !formData.tutor.trim()) {
-      setError("Cal indicar el nom del pare, mare o tutor legal si és menor.");
-      return;
+    if (formData.tipus === "familiar") {
+      const invalidFamiliar = familiars.find(
+        (familiar) =>
+          requiredFamiliarFields.some(([field]) => !familiar[field].trim()) ||
+          !familiar.genere,
+      );
+
+      if (invalidFamiliar) {
+        setError(
+          "Completa les dades obligatòries de cada familiar.",
+        );
+        return;
+      }
+
+      const dnis = [
+        formData.dni.trim().toUpperCase(),
+        ...familiars.map((familiar) => familiar.dni.trim().toUpperCase()),
+      ];
+      if (new Set(dnis).size !== dnis.length) {
+        setError("Cada soci ha de tenir un DNI / NIE diferent.");
+        return;
+      }
     }
 
     setSaving(true);
@@ -89,7 +128,6 @@ export default function FormAddSocis() {
       cp: formData.cp.trim(),
       dataNaixement: formatDate(formData.dataNaixement),
       genere: formData.genere,
-      tutor: formData.tutor.trim(),
       tipus: formData.tipus,
       actiu: true,
       alta: new Date().toLocaleDateString("es-ES", {
@@ -101,6 +139,28 @@ export default function FormAddSocis() {
 
     try {
       await setCollection(dataSoci, "socis_list");
+
+      if (formData.tipus === "familiar") {
+        for (const familiar of familiars) {
+          await setCollection(
+            {
+              nom: familiar.nom.trim(),
+              cognom: familiar.cognom.trim(),
+              dni: familiar.dni.trim().toUpperCase(),
+              email: familiar.email.trim(),
+              phone: familiar.phone.trim(),
+              dataNaixement: formatDate(familiar.dataNaixement),
+              genere: familiar.genere,
+              tipus: "familiar",
+              sociReferenciaId: dataSoci.dni,
+              actiu: true,
+              alta: dataSoci.alta,
+            },
+            "socis_list",
+          );
+        }
+      }
+
       window.location.reload();
     } catch (saveError) {
       console.error("Error afegint el soci no casteller:", saveError);
@@ -183,7 +243,10 @@ export default function FormAddSocis() {
             <select
               name="tipus"
               value={formData.tipus}
-              onChange={handleChange}
+              onChange={(event) => {
+                handleChange(event);
+                if (event.target.value !== "familiar") setFamiliars([]);
+              }}
               required
               style={{
                 width: "100%",
@@ -252,18 +315,101 @@ export default function FormAddSocis() {
             />
           </Field.Root>
 
-          {underage && (
-            <Field.Root required>
-              <Field.Label>Nom del pare, mare o tutor legal</Field.Label>
-              <Input
-                name="tutor"
-                value={formData.tutor}
-                onChange={handleChange}
-                required
-              />
-            </Field.Root>
-          )}
         </Grid>
+
+        {formData.tipus === "familiar" && (
+          <Box mt={6}>
+            <Text mb={3} fontWeight="semibold" color="argila">
+              Familiars del soci principal
+            </Text>
+
+            {familiars.map((familiar, index) => (
+                <Box
+                  key={index}
+                  mb={4}
+                  p={4}
+                  borderWidth="1px"
+                  borderRadius="md"
+                  borderColor="border.subtle"
+                >
+                  <input
+                    type="hidden"
+                    name={`familiars.${index}.sociReferenciaId`}
+                    value={formData.dni.trim().toUpperCase()}
+                    readOnly
+                  />
+                  <Flex justify="space-between" align="center" mb={3}>
+                    <Text fontWeight="medium">Familiar {index + 1}</Text>
+                    <Button
+                      type="button"
+                      size="xs"
+                      variant="outline"
+                      colorPalette="red"
+                      onClick={() => removeFamiliar(index)}
+                    >
+                      Elimina
+                    </Button>
+                  </Flex>
+                  <Grid
+                    templateColumns={{
+                      base: "1fr",
+                      md: "repeat(2, minmax(0, 1fr))",
+                    }}
+                    gap={4}
+                  >
+                    {requiredFamiliarFields.map(([field, label]) => (
+                      <Field.Root key={field} required>
+                        <Field.Label>{label}</Field.Label>
+                        <Input
+                          name={`familiars.${index}.${field}`}
+                          type={
+                            field === "email"
+                              ? "email"
+                              : field === "phone"
+                                ? "tel"
+                                : field === "dataNaixement"
+                                  ? "date"
+                                  : "text"
+                          }
+                          value={familiar[field]}
+                          onChange={(event) =>
+                            updateFamiliar(index, field, event.target.value)
+                          }
+                          required
+                        />
+                      </Field.Root>
+                    ))}
+                    <Field.Root required>
+                      <Field.Label>Gènere</Field.Label>
+                      <select
+                        name={`familiars.${index}.genere`}
+                        value={familiar.genere}
+                        onChange={(event) =>
+                          updateFamiliar(index, "genere", event.target.value)
+                        }
+                        required
+                        style={{
+                          width: "100%",
+                          border: "1px solid #E2E8F0",
+                          borderRadius: "6px",
+                          padding: "8px",
+                        }}
+                      >
+                        <option value="">Selecciona el gènere</option>
+                        <option value="dona">Dona</option>
+                        <option value="home">Home</option>
+                        <option value="altres">Altres</option>
+                      </select>
+                    </Field.Root>
+                  </Grid>
+                </Box>
+              ))}
+
+            <Button type="button" size="sm" variant="outline" onClick={addFamiliar}>
+              Afegeix familiar
+            </Button>
+          </Box>
+        )}
 
         {error && (
           <Text mt={4} color="red.600" role="alert">
